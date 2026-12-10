@@ -184,33 +184,30 @@ site go live a minute or two after you click **Merge**.
 
 ## The GitHub-native drafting model
 
-The reference pipeline this was ported from accumulated in-progress edits in a
-SQLite **`drafts` table** and reviewed them in a bespoke inline-diff web app.
-Autoscribe **replaces both with native GitHub primitives**:
+Autoscribe keeps in-progress edits and their review in **native GitHub
+primitives**, so there is no database and no review app to host:
 
 - **One rolling branch — `autoscribe/updates`.** `autoscribe-sync` never opens a
   fresh PR per watched-repo PR. It pushes onto this single long-lived branch.
 - **One standing Draft Pull Request** (`autoscribe/updates` → default branch),
   kept in **Draft** state. Each merged watched-repo PR adds commits to it, so
-  the draft **accumulates work across many source PRs** — exactly the
-  "drafts converge across PRs" behaviour of the reference's drafts table, but
-  visible, diffable, and commentable in git.
+  the draft **accumulates work across many source PRs**, visible, diffable, and
+  commentable in git.
 - **The PR _is_ the review UI.** GitHub's native diff, line comments,
-  suggestions, and approvals replace the custom hunk-review front end. Nothing
-  to host.
+  suggestions, and approvals are the review tools. Nothing to host.
 - **You decide when to publish.** When the accumulated docs look good, mark the
   Draft PR **"Ready for review"** and **Merge** it. `pages-deploy` redeploys.
   Autoscribe then opens a fresh empty Draft PR for the next batch.
 
-Mapping from the reference's tables to GitHub:
+Where each piece of state lives:
 
-| Reference (SQLite)     | Autoscribe (GitHub-native)                          |
-|------------------------|-----------------------------------------------------|
-| `drafts` table         | the `autoscribe/updates` branch + standing Draft PR |
-| `suggestions` / `hunks`| the PR diff itself                                  |
-| review decisions       | PR review + merge                                   |
-| `prs` queue / cursor   | `.autoscribe/state.json`                            |
-| `runLogs`              | `.autoscribe/state.json` + git history              |
+| What                           | Where                                               |
+|--------------------------------|-----------------------------------------------------|
+| in-progress doc edits          | the `autoscribe/updates` branch + standing Draft PR |
+| suggested changes              | the PR diff itself                                  |
+| review decisions               | PR review + merge                                   |
+| PR queue / cursor              | `.autoscribe/state.json`                            |
+| run logs                       | `.autoscribe/state.json` + git history              |
 
 > **Tip:** treat the Draft PR like an editor's desk. Leave line comments on
 > anything Autoscribe got wrong before merging — your comments are visible to
@@ -477,5 +474,5 @@ Nowhere. The key is a repo secret; the content, config, and run log are all in
 this repo. The platform is a stateless convenience, not a lock-in.
 
 **Can I watch more than one repo?**
-One watched repo per docs site for now. Use a second docs repo for a second
+One watched repo per docs site. Use a second docs repo for a second
 codebase.

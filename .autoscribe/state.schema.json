@@ -37,7 +37,7 @@
     },
     "queue": {
       "type": "array",
-      "description": "Work queue: one entry per merged watched-repo PR awaiting or undergoing processing. Mirrors the reference pipeline's per-PR queue. Processed terminal entries may be pruned to keep the file small (the runLog retains the audit trail).",
+      "description": "Work queue: one entry per merged watched-repo PR awaiting or undergoing processing. Processed terminal entries may be pruned to keep the file small (the runLog retains the audit trail).",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -56,7 +56,7 @@
           },
           "gapType": {
             "type": "string",
-            "description": "Optional classification from the analyze pass, retained for the dashboard feed. Ported from the reference's findings taxonomy.",
+            "description": "Optional classification from the analyze pass, retained for the dashboard feed.",
             "enum": ["MISSING_CONTENT", "OUTDATED_CONTENT", "NEW_PAGE", "STRUCTURAL", "STYLE", "NO_GAP"]
           },
           "docPr": {
@@ -74,7 +74,7 @@
     },
     "runLog": {
       "type": "array",
-      "description": "Append-only log of Action runs. Becomes the user's dashboard feed. Ported from the reference pipeline's runLogs table.",
+      "description": "Append-only log of Action runs. Becomes the user's dashboard feed.",
       "items": {
         "type": "object",
         "additionalProperties": false,

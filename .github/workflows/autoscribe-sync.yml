@@ -9,7 +9,7 @@
 #
 # Also runnable manually (workflow_dispatch) for backfill / debugging.
 #
-# What it does (ported from the reference PR-gap pipeline, analyze.md):
+# What it does:
 #   1. Fetch the merged PR diff.
 #   2. Run Claude Code with .autoscribe/prompts/analyze.md to CLASSIFY the gap
 #      (NO_GAP | MISSING_CONTENT | OUTDATED_CONTENT | NEW_PAGE | STRUCTURAL |
@@ -17,15 +17,13 @@
 #   3. NO_GAP fast-path → record + stop (cheap, common; one Sonnet call).
 #   4. Otherwise push commits onto the rolling branch autoscribe/updates and
 #      ensure an OPEN DRAFT PR exists (the draft accumulates across many source
-#      PRs — this is the reference's "drafts converge across PRs" behavior, but
-#      GitHub-native).
+#      PRs).
 #   5. Append a run-log entry to .autoscribe/state.json.
 #
 # Guardrails (it's the OWNER'S Anthropic key):
 #   • concurrency group serializes syncs so they never race the rolling branch.
 #   • Sonnet default for per-PR work; --max-turns caps cost.
-#   • NO_GAP path keeps trivial PRs to ~one cheap call (wave/cost discipline
-#     inherited from the reference's wave-based concurrency model).
+#   • NO_GAP path keeps trivial PRs to ~one cheap call.
 # ─────────────────────────────────────────────────────────────────────────────
 name: Autoscribe · Sync
 
@@ -232,7 +230,7 @@ jobs:
             echo "Created rolling branch $UPDATES_BRANCH at $MAIN_SHA"
           fi
 
-      # 5) Run the agent. analyze.md (ported) tells it to classify the gap and,
+      # 5) Run the agent. analyze.md tells it to classify the gap and,
       #    if there is one, locate + edit the markdown under ./docs (and update
       #    the sidebar / _category_.json for NEW_PAGE / STRUCTURAL). The diff is
       #    on disk outside the workspace; we hand the agent its path + the PR
@@ -377,8 +375,8 @@ jobs:
             --from "$RUNNER_TEMP/autoscribe/work/autoscribe-classification.json" \
             --to "$RUNNER_TEMP/autoscribe/classification.json"
 
-      # 6) Update .autoscribe/state.json — the GitHub-native replacement for the
-      #    reference's runLogs / PR-queue tables (schema: .autoscribe/state.schema.json).
+      # 6) Update .autoscribe/state.json, which holds the run log and the PR
+      #    queue (schema: .autoscribe/state.schema.json).
       #    We advance cursor.lastProcessedPr, upsert this PR's queue entry with the
       #    right lifecycle status, and append one runLog entry.
       - name: Update Autoscribe state
