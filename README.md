@@ -465,9 +465,11 @@ No. It pushes onto one rolling branch and keeps **one** standing Draft PR that
 accumulates across many PRs. You merge it when you choose.
 
 **Will it run up my Anthropic bill?**
-The `NO_GAP` fast-path makes most PRs cheap, wave concurrency is capped, and
-`perRunSpendCeilingUsd` pauses a run before it overspends. The initial full
-build is the one large job — use `dryRunInitialBuild` to preview it first.
+The `NO_GAP` fast-path keeps most PRs to one cheap call, wave concurrency is
+capped, and `maxTurns` is a hard cap on every run. `spendCeilingUSD` adds a soft
+ceiling: a run that goes over it is logged and raised as a workflow warning. The
+initial full build is the one large job: run `autoscribe-init` with `dry_run` to
+preview it first.
 
 **Where does the platform store my key or content?**
 Nowhere. The key is a repo secret; the content, config, and run log are all in
