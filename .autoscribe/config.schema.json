@@ -67,7 +67,7 @@
     },
     "waveSize": {
       "type": "integer",
-      "description": "Maximum number of parallel sub-agents per wave during fan-out (e.g. the initial build's one-section-per-agent pass). Caps concurrency to keep cost and rate-limit pressure predictable. Ported from the reference pipeline's wave-based concurrency guard.",
+      "description": "Maximum number of parallel sub-agents per wave during fan-out (e.g. the initial build's one-section-per-agent pass). Caps concurrency to keep cost and rate-limit pressure predictable.",
       "default": 8,
       "minimum": 1,
       "maximum": 15
