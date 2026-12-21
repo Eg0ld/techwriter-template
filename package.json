@@ -44,7 +44,7 @@
     ]
   },
   "engines": {
-    "node": ">=20.0"
+    "node": ">=22.0"
   },
   "comments": {
     "overrides": "Transitive advisories inside the Docusaurus 3.10.x tree. Docusaurus itself has no fixed release for these, so each is pinned to the lowest patched version for the major that is actually installed. Kept in step with the techwriter.ai showcase, which builds the same Docusaurus tree. Drop an entry once Docusaurus ships a tree that already satisfies it. `image-size` is knowingly absent: its advisory range is `*`, so there is no patched version to pin to."
@@ -70,6 +70,7 @@
     "svgo": "^3.3.4",
     "tinypool": "^2.1.2",
     "uuid@8": "^11.1.1",
-    "webpack-dev-server": "^5.2.6"
+    "webpack-dev-server": "^5.2.6",
+    "websocket-driver": "^0.8.3"
   }
 }
