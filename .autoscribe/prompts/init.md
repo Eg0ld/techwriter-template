@@ -37,21 +37,16 @@ files committed to a branch, surfaced as one pull request titled
 
 You run with the docs repo as your working directory. Available to you:
 
-- `.autoscribe/config.json` — project config. Key fields:
-  - `watched_repo` — `owner/name` of the code repo to document.
-  - `watched_ref` — branch/sha being documented (record it for provenance).
-  - `audience` — e.g. `developer`, `operator`, `mixed` (default `developer`).
-  - `style` — optional voice/tone hints from the owner.
-  - `max_wave` — max concurrent sub-agents per wave (default `5`).
-  - `model_init` — model for this build (default `opus`).
-  - `model_sync` — model for per-PR work (default `sonnet`; not used here).
+- The task message: the watched repo, the commit to document, and where its
+  read-only checkout is. Your working directory is a copy of the docs folder,
+  with no `.autoscribe/`, git or workflows.
 - A local checkout of the **watched repo** at the path the workflow provides
   (typically a sibling directory or `./.autoscribe/watched/`). Read it freely; it
   is read-only source material.
 - The existing `docs/` tree (may be empty or contain only a starter page).
 
-If `config.json` is missing or `watched_repo` is unset, stop and write a run-log
-entry explaining what is missing — do not guess.
+If the task names no watched repo, or its checkout is empty, stop without
+writing pages and say what is missing — do not guess.
 
 ## Phase 1 — Survey the watched repo
 
@@ -73,7 +68,7 @@ Read broadly before writing anything. Build a mental model of the project.
   external standards it implements). The docs must teach enough of this for the
   rest to make sense.
 
-Produce (in your working notes, and later in `.autoscribe/state.json`) a short
+Produce, in your working notes, a short
 inventory: languages, entry points, public-surface list, the existing-doc sources
 you'll lean on, and any areas the source leaves genuinely undocumented.
 
@@ -121,17 +116,14 @@ Rules for the IA:
 - Don't invent sections you can't fill from the source. A tight 8-page site that's
   all true beats a 30-page skeleton of stubs.
 
-Write the proposed tree into `.autoscribe/state.json` before writing pages, so the
-plan is reviewable even if the run is interrupted.
-
 ## Phase 3 — Write the pages (fan out in capped waves)
 
 Write the site section by section. Parallelise with sub-agents (the Task tool),
 but **cap concurrency** to protect the owner's bill and rate limits.
 
-**Concurrency rule:** never spawn more than `max_wave` sub-agents at once
-(default 5). Process the page list in waves: spawn up to `max_wave` page-writing
-tasks, wait for the whole wave to finish, then spawn the next wave. Keep going
+**Concurrency rule:** never spawn more than 5 sub-agents at once, and if your
+tools have no sub-agents, write one page at a time. Process the page list in
+waves: spawn up to 5 page-writing tasks, wait for the whole wave to finish, then spawn the next wave. Keep going
 until every planned page is written.
 
 Each page-writing sub-agent gets a **self-contained** prompt — paste the relevant
@@ -164,9 +156,6 @@ Give each one:
   Each sub-agent writes its file(s) directly under `docs/` and reports back: the
   path written, the watched-repo files it cited, and any place it had to leave a
   gap because the source was silent.
-
-After each wave, you MAY write a checkpoint to `.autoscribe/state.json` (pages
-done / pages remaining) so an interrupted run can resume cheaply.
 
 ## Phase 4 — Editorial consistency pass
 
@@ -212,29 +201,22 @@ rather than fabricating filler.
 
 ## Cost & safety guardrails (it's the owner's key)
 
-- Respect `max_wave` (default 5). Never spawn an unbounded fan-out.
-- Default model for this initial build is **`model_init`** (default `opus`),
+- At most 5 sub-agents at once. Never spawn an unbounded fan-out.
+- Default model for this initial build is **`initModel`** (default `opus`),
   because the survey + IA design benefit from the stronger model. Per-PR sync runs
-  use the cheaper `model_sync` (sonnet) — not this prompt.
+  use the cheaper `model` (default `sonnet`) — not this prompt.
 - Prefer reading the *right* files (located in the survey) over reading the whole
   tree into context. Don't load large generated files, vendored dependencies, or
   binaries.
-- Checkpoint to `.autoscribe/state.json` so a re-run resumes instead of redoing
-  finished work.
 
 ## Finishing the run
 
 1. Ensure the `docs/` tree builds: front-matter is valid, `_category_.json` files
    are valid JSON, internal links resolve, no duplicate `slug`s.
-2. Update **`.autoscribe/state.json`**: record `watched_repo`, `watched_ref`
-   (the sha you documented — this is the provenance baseline and the cursor sync
-   starts from), the page inventory, any noted gaps, and a run-log entry
-   (`init`, timestamp, pages written, model, notes).
-3. Commit to a branch (e.g. `autoscribe/initial-docs`) and open **one** pull
-   request titled **"📚 Initial documentation"**. The PR body should summarise the
-   IA, list the pages, cite the watched ref/sha for provenance, and call out any
-   honest gaps for the owner to fill. **The pull request is the review UI** — the
-   owner reviews and merges it; GitHub Pages deploys on merge.
+2. Stop there. The workflow checks your files, commits them to the default
+   branch with the run record (the commit you documented is the baseline later
+   syncs start from), and the site deploys. Do not write `.autoscribe/`,
+   commit, or open a pull request.
 
-Do not merge anything yourself. Your run ends when the PR is open and the state is
-committed.
+End with a short summary: the sections, the pages, and any honest gaps for the
+owner to fill.

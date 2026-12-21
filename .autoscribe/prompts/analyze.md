@@ -26,9 +26,9 @@ The workflow provides, for the one PR being analysed:
 Also available in your working directory:
 
 - The full `docs/` tree (search and read it freely).
-- `.autoscribe/config.json` — `audience`, `style`, `max_wave`, `model_sync`
-  (default `sonnet`), and the watched-repo checkout location if one is provided.
-- `.autoscribe/state.json` — the cursor, page inventory, and prior run log.
+- The task message: the watched repo, the PR number and title, and where its
+  diff is. Your working directory is a copy of the docs folder only, with no
+  `.autoscribe/`, git or workflows.
 
 If the diff is empty or unreadable, classify as `NO_GAP` with reasoning beginning
 `INSUFFICIENT_INPUT:` and stop.
@@ -86,10 +86,8 @@ feature; `low` = minor/editorial/structural cleanup.
 When the classification is `NO_GAP`:
 
 - Do **not** read the whole `docs/` tree, spawn sub-agents, or write any page.
-- Append a run-log entry to `.autoscribe/state.json`:
-  `{ "type":"sync", "pr":<pr>, "result":"NO_GAP", "severity":"low",
-     "reason":"<one line>", "ts":"<iso>" }`
-- Advance the cursor (`last_processed_pr`) to this PR so it isn't reprocessed.
+- Write the classification file the task names, with `"gap_type":"NO_GAP"`
+  and a one-line summary. The workflow records the run and moves the cursor.
 - Stop. This path should cost roughly **one model call** — keep it that cheap.
 
 ## Step 3 — Locate the affected docs (only when a gap exists)
@@ -159,33 +157,28 @@ Make the **smallest correct change** that closes the gap. Edit the files directl
   URL, HTTP, plus the project's own proper nouns.
 - **Never leak source-control metadata into doc prose**: no PR numbers, branch
   names, ticket IDs, or "(updated in PR #…)" in the page body. Provenance belongs
-  in the commit/PR and in `.autoscribe/state.json`, not in the published text.
+  in the commit and the PR, which the workflow writes, not in the published text.
 - Markdown only, never `.mdx`, and don't emit raw HTML where Markdown suffices.
 
-## Step 5 — Commit and record state
+## Step 5 — Hand back
 
-- Commit the edited/created files to the **rolling draft branch**
-  (`autoscribe/updates`). techwriter.ai keeps one long-lived Draft PR open against
-  this branch; each processed PR adds commits to it, so doc changes **accumulate
-  across many source PRs** in one reviewable draft. Reference the source PR in the
-  commit message (e.g. `docs: cover --filter flag (s1kd-tools#214)`) — the source
-  ref lives in the commit, **not** in the page body.
-- If no Draft PR is open yet, open one (Draft) titled e.g.
-  `📝 Doc updates` so the owner can mark it "Ready for review" when satisfied.
-- Append a run-log entry to `.autoscribe/state.json`: `{ type:"sync", pr, title,
-  result:<category>, severity, target_files:[...], reason, ts }`, and advance
-  `last_processed_pr`.
+- Write the classification file the task names: the gap type, the severity, the
+  pages you changed, and a one-line summary.
+- Stop there. The workflow checks your files, commits them to the **rolling draft
+  branch** (`autoscribe/updates`) with the source PR in the commit message, keeps
+  one long-lived Draft PR open against it so doc changes **accumulate across many
+  source PRs**, and records the run. Do not commit, open a pull request, or write
+  `.autoscribe/`.
 
 ## Cost & safety guardrails (it's the owner's key)
 
-- **`model_sync` defaults to `sonnet`** for per-PR work — conservative by design.
+- **`model` defaults to `sonnet`** for per-PR work — conservative by design.
   Do not escalate to a larger model for routine sync.
 - The **`NO_GAP` fast-path is the budget protection**: most PRs end there in ~one
   call. Reach the classification before reading the docs tree or any source files
   beyond the diff; only read more once you've decided a gap exists.
-- Single-PR scope: this run analyses **one** PR. If the workflow batches PRs, the
-  orchestrator caps concurrency at `max_wave` (default 5) and waits for each wave —
-  never spawn an unbounded fan-out.
+- Single-PR scope: this run analyses **one** PR. Each merged PR gets its own run,
+  one at a time. Never spawn an unbounded fan-out.
 - Don't load vendored deps, generated files, or binaries into context.
 
 ## Result you must record

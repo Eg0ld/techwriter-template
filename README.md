@@ -77,7 +77,7 @@ project — content, config, run history — is already in this repo.
                                       │
                                       ▼
                    ┌─────────────────────────────────────┐
-                   │  repository_dispatch  (or cron poll) │   ← cross-repo trigger
+                   │  repository_dispatch  (GitHub App)  │   ← cross-repo trigger
                    └─────────────────────────────────────┘
                                       │
                                       ▼
@@ -88,15 +88,15 @@ project — content, config, run history — is already in this repo.
    │                                                              │         │
    │   1. read the merged PR's diff                               │         │
    │   2. classify the doc gap (NO_GAP fast-path is cheap)        │         │
-   │   3. if a gap: edit docs/**.md(x), update sidebars/_category │         │
+   │   3. if a gap: edit docs/**.md, update sidebars/_category    │         │
    │   4. editorial pass (house style)                            │         │
    │   5. commit to the rolling branch  autoscribe/updates        │         │
    │   6. open or update the standing Draft PR                    │         │
    │   7. append a run-log entry to .autoscribe/state.json        │         │
    │                                                              ▼         │
    │            ┌───────────────────────────────────────────────────────┐  │
-   │            │  Draft PR  "📚 Docs updates"  (autoscribe/updates → main)│ │
-   │            │  accumulates across many watched-repo PRs              │  │
+   │            │  Draft PR "Documentation updates" (autoscribe/updates)│  │
+   │            │  accumulates across many watched-repo PRs             │  │
    │            └───────────────────────────────────────────────────────┘  │
    │                                      │                                 │
    │                  human reviews · clicks "Ready for review" · Merge     │
@@ -117,10 +117,12 @@ One-line version:
 
 ---
 
-## The three workflows
+## The workflows
 
-All three live in `.github/workflows/` and all three run Claude Code (except
-`pages-deploy`, which is a plain Docusaurus build).
+Three do the work, all in `.github/workflows/`: `autoscribe-init` and
+`autoscribe-sync` run the agent, and `pages-deploy` is a plain Docusaurus build.
+Three more keep the repo healthy: `ci` (build and typecheck on every PR),
+`secrets-scan`, and `dependabot-auto-merge`.
 
 ### 1. `autoscribe-init.yml` — first build
 
@@ -139,10 +141,10 @@ Defaults to a stronger model for this one-time broad pass.
 
 ### 2. `autoscribe-sync.yml` — ongoing per-PR sync
 
-**Trigger:** `repository_dispatch` (event type `watched-pr-merged`) sent by the
-platform's GitHub App when a PR merges in the watched repo. A scheduled `cron`
-poll is the zero-backend fallback — it walks the watched repo's newly-merged PRs
-since the cursor stored in `.autoscribe/state.json`.
+**Trigger:** `repository_dispatch` (event type `autoscribe-sync`) sent by the
+platform's GitHub App when a PR merges in the watched repo, or by hand
+(`workflow_dispatch`) with a PR number. There is no scheduled poll: without the
+App, nothing syncs until you run it.
 
 **What it does, per merged PR:**
 
@@ -176,7 +178,8 @@ since the cursor stored in `.autoscribe/state.json`.
 
 **Trigger:** `push` to the default branch (i.e. the moment a docs PR merges).
 
-**What it does:** runs `npm ci && npm run build` and deploys the static
+**What it does:** runs `npm install && npm run build` (with a pinned npm 11, so
+the install quarantine in `.npmrc` applies) and deploys the static
 Docusaurus output to GitHub Pages. No Claude involved. This is what makes the
 site go live a minute or two after you click **Merge**.
 
@@ -290,8 +293,11 @@ You do not have to use Anthropic's API. `agent.runtime` picks one of three. All
 three work on a throwaway copy of the docs with no GitHub token, and only `.md`
 pages and `_category_.json` files are accepted back. The two built-in runtimes
 also run in Claude Code's restricted mode, with file tools only. A `custom`
-command is your own program: it runs with your permissions and gets none of the
-model secrets.
+command is your own program and gets none of the model secrets, but it is **not
+confined**: it runs as the runner's user, with the runner's sudo, while it reads
+the watched repo's diffs. A prompt injected through a PR could make it change
+files that later steps run, including the guard. Use `custom` only with a
+watched repo where you trust everyone who can merge.
 
 ### `claude-code` — the built-in default
 
@@ -350,8 +356,8 @@ entirely; use `gateway` when you just want a different model.
 
 A single committed JSON file is the entire per-tenant database. It holds:
 
-- **`cursor`** — the last processed watched-repo PR (so the cron fallback and
-  restarts don't double-process).
+- **`cursor`** — the last processed watched-repo PR (so a re-sent event or a
+  restart doesn't double-process).
 - **`queue`** — PRs seen but not yet synced, with lifecycle status
   (`queued → in_progress → no_gap | drafted | published`).
 - **`runLog`** — an append-only record: PRs analysed, gap types, files touched,
@@ -376,7 +382,7 @@ section per dated run:
 
 documented the new --ignore-invalid-rules flag
 
-**Source:** [owner/name#42](https://github.com/owner/name/pull/42) · [Doc PR #7](../../pull/7)
+**Source:** [owner/name#42](https://github.com/owner/name/pull/42) · [Doc PR #7](https://github.com/you/your-docs/pull/7)
 
 **Pages updated:**
 
@@ -398,11 +404,11 @@ generated, so don't hand-edit it — change the `summary` in the run log instead
 
 ```
 .
-├── docs/                        # generated Markdown/MDX — the content (git = truth)
+├── docs/                        # generated Markdown — the content (git = truth)
 │   ├── introduction/
 │   ├── core-concepts/
 │   └── reference/
-├── src/                         # custom landing page + React widgets (Docusaurus)
+├── src/                         # theme CSS and the safe-HTML plugin
 ├── static/                      # images, favicon, downloads
 ├── sidebars.ts                  # autogenerated nav (folders + _category_.json)
 ├── docusaurus.config.ts         # site config (set url/baseUrl for Pages)
@@ -418,9 +424,12 @@ generated, so don't hand-edit it — change the `summary` in the run log instead
 │       ├── analyze.md           # per-PR gap classification
 │       └── editorial.md         # house-style pass
 └── .github/workflows/
-    ├── autoscribe-init.yml      # one-time initial build → "📚 Initial documentation" PR
+    ├── autoscribe-init.yml      # one-time first build, committed to the default branch
     ├── autoscribe-sync.yml      # per-merged-PR sync → rolling Draft PR + changelog
-    └── pages-deploy.yml         # build + deploy to GitHub Pages on merge
+    ├── pages-deploy.yml         # build + deploy to GitHub Pages on merge
+    ├── ci.yml                   # build and typecheck on every PR
+    ├── secrets-scan.yml         # secret scan
+    └── dependabot-auto-merge.yml
 ```
 
 ---
@@ -435,9 +444,10 @@ generated, so don't hand-edit it — change the `summary` in the run log instead
    (`https://<org>.github.io/<repo>/` → `baseUrl: '/<repo>/'`).
 4. **Enable Pages.** Settings → Pages → Source = **GitHub Actions**.
 5. **Run the first build.** Actions → **autoscribe-init** → *Run workflow*.
-   Review and merge the resulting **"📚 Initial documentation"** PR.
-6. **Wire the trigger.** Install the platform's GitHub App on the watched repo
-   (recommended), or rely on the cron poll in `autoscribe-sync.yml`.
+   It commits the first pages to the default branch, and the site deploys.
+   Read them there; later changes arrive as a draft PR.
+6. **Wire the trigger.** Install the platform's GitHub App on the watched repo.
+   Without it, run **autoscribe-sync** by hand with a PR number.
 
 From here it runs itself: merge a PR in your code repo, watch the Draft PR grow,
 merge it when you're happy, and the site redeploys.
@@ -447,7 +457,7 @@ merge it when you're happy, and the site redeploys.
 ## Local development
 
 ```bash
-npm ci
+npm install      # no lockfile is committed; .npmrc's quarantine applies with npm 11.10+
 npm start        # local dev server with hot reload
 npm run build    # production build (what pages-deploy runs)
 npm run serve    # preview the production build locally
