@@ -139,6 +139,27 @@ class Classification(unittest.TestCase):
         self.assertNotIn("](javascript", bare)
         self.assertNotIn("javascript:c", text)
 
+    def test_changelog_links_doc_pr_on_github(self):
+        state = {"runLog": [{"gapsFound": 1, "at": "2026-12-20T00:00:00Z", "summary": "s", "docPr": 7}]}
+        with tempfile.TemporaryDirectory() as d:
+            src, dest = Path(d, "state.json"), Path(d, "changelog.md")
+            src.write_text(json.dumps(state))
+            old = os.environ.get("GITHUB_REPOSITORY")
+            try:
+                os.environ["GITHUB_REPOSITORY"] = "you/your-docs"
+                guard.changelog(str(src), str(dest))
+                linked = dest.read_text()
+                del os.environ["GITHUB_REPOSITORY"]
+                guard.changelog(str(src), str(dest))
+                plain = dest.read_text()
+            finally:
+                if old is not None:
+                    os.environ["GITHUB_REPOSITORY"] = old
+        self.assertIn("[Doc PR #7](https://github.com/you/your-docs/pull/7)", linked)
+        self.assertIn("Doc PR #7", plain)
+        self.assertNotIn("](", plain.split("**Source:**")[1])
+        self.assertNotIn("../../pull", linked + plain)
+
     def test_summary_is_bounded(self):
         self.assertLessEqual(len(self.run_on({"summary": "a" * 5000})["summary"]), guard.MAX_SUMMARY)
 
