@@ -93,7 +93,7 @@
           "type": "string",
           "description": "Required when `runtime` is `gateway`: the base URL of an Anthropic-compatible endpoint, passed to the built-in runtime as ANTHROPIC_BASE_URL. The endpoint must speak Anthropic's Messages API — a proxy such as LiteLLM, claude-code-router, or Bifrost puts that shape in front of Ollama, vLLM, llama.cpp, OpenAI-compatible servers, and most hosted providers. IMPORTANT: the URL is resolved from the GitHub Actions runner, not from your laptop. A GitHub-hosted runner cannot reach `localhost` or a private LAN address — for a truly local model, either run a self-hosted runner on the same network or expose the endpoint through a tunnel. Ignored unless `runtime` is `gateway`.",
           "format": "uri",
-          "examples": ["https://litellm.internal.example.com", "http://10.0.0.14:4000", "https://gateway.example.com/anthropic"]
+          "examples": ["https://litellm.internal.example.com", "http://192.0.2.14:4000", "https://gateway.example.com/anthropic"]
         },
         "command": {
           "type": "string",
