@@ -169,6 +169,8 @@ def changelog(state_path, dest):
         "# Changelog\n\n",
         "_Auto-generated — each entry traces a source PR to the doc changes it produced._\n\n",
     ]
+    # A relative ../../pull link resolves against the Pages site, not GitHub.
+    docs_repo = os.environ.get("GITHUB_REPOSITORY", "")
     for e in reversed(entries):
         date = re.sub(r"[^0-9-]", "", str(e.get("at", ""))[:10])
         out.append(f"## {date}\n\n{md_text(e.get('summary') or 'Documentation updated.')}\n\n")
@@ -177,7 +179,10 @@ def changelog(state_path, dest):
         if isinstance(repo, str) and REPO.fullmatch(repo) and isinstance(pr, int):
             refs.append(f"[{repo}#{pr}](https://github.com/{repo}/pull/{pr})")
         if isinstance(doc_pr, int):
-            refs.append(f"[Doc PR #{doc_pr}](../../pull/{doc_pr})")
+            if REPO.fullmatch(docs_repo):
+                refs.append(f"[Doc PR #{doc_pr}](https://github.com/{docs_repo}/pull/{doc_pr})")
+            else:
+                refs.append(f"Doc PR #{doc_pr}")
         if refs:
             out.append("**Source:** " + " · ".join(refs) + "\n\n")
         pages = [p for p in e.get("pagesTouched", []) if isinstance(p, str)]
