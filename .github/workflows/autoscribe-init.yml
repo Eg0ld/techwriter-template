@@ -81,7 +81,7 @@ jobs:
             || { echo "::error::maxTurns must be a whole number"; exit 1; }
           # Agent runtime adapters. "claude-code" is the built-in. "custom" is the
           # bring-your-own-agent seam: the owner supplies agent.command — any CLI
-          # (openclaw, nanoclaw, a local Ollama-backed agent, …) — which we run with
+          # (openclaw, a local Ollama-backed agent, …) — which we run with
           # the same prompt + sandbox env, and which brings its OWN model credential.
           # Anything else fails loudly so a typo can't silently no-op.
           AGENT_CMD=$(jq -r '.agent.command // ""' "$CFG")
