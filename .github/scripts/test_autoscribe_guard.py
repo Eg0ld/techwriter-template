@@ -70,8 +70,38 @@ class Collect(unittest.TestCase):
             (self.src / "page.md").write_text(f"---\n{front}\n---\n\nText\n")
             self.refused()
 
+    def test_refuses_the_mdx_format_key_in_any_spelling(self):
+        for front in (
+            "mdx:\n  format: mdx",
+            'mdx: {"\\x66ormat": mdx}',
+            'mdx:\n  "\\x66ormat": mdx',
+            "mdx:\n  ? format\n  : mdx",
+            '"m\\x64x": {f: 1}',
+            "a: &x {b: 1}\n<<: *x",
+            "title: !!str x",
+            "title: x\n...\nmdx: {format: mdx}",
+        ):
+            (self.src / "page.md").write_text(f"---\n{front}\n---\n\nText\n")
+            self.refused()
+
+    def test_refuses_front_matter_in_another_language(self):
+        for first in ("---js", "--- javascript", "---yaml", "----"):
+            (self.src / "page.md").write_text(f"{first}\n{{ title: 'x' }}\n---\n\nText\n")
+            self.refused()
+
+    def test_front_matter_ends_where_the_build_ends_it(self):
+        (self.src / "page.md").write_text("---\ntitle: A\n----\n\nmdx: is body text here\n")
+        guard.collect(str(self.src), str(self.dest))
+
     def test_allows_the_word_format_in_a_page(self):
         (self.src / "page.md").write_text("---\ntitle: Formats\n---\n\nformat: this is body text\n")
+        guard.collect(str(self.src), str(self.dest))
+
+    def test_allows_ordinary_front_matter(self):
+        (self.src / "page.md").write_text(
+            "---\ntitle: \"Install: step by step\"\ndescription: Q & A, R&D and *notes*\n"
+            "sidebar_position: 2\ntags:\n  - setup\n- cli\nkeywords: [install, \"setup\"]\n---\n\nText\n"
+        )
         guard.collect(str(self.src), str(self.dest))
 
     def test_refuses_symlinks(self):

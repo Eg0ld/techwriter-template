@@ -10,8 +10,10 @@ const BLOCKED_ELEMENTS = new Set([
   'select', 'style', 'svg', 'template', 'textarea',
 ]);
 
+// Lower case, compared with the lower-cased property name. xLinkHref is how
+// the parsed tree names xlink:href.
 const URL_PROPERTIES = new Set([
-  'action', 'background', 'cite', 'formAction', 'href', 'poster', 'src', 'xLinkHref',
+  'action', 'background', 'cite', 'formaction', 'href', 'poster', 'src', 'xlinkhref',
 ]);
 
 const SAFE_SCHEMES = new Set(['http', 'https', 'mailto', 'tel']);
@@ -26,9 +28,10 @@ export function isSafeUrl(value) {
 function cleanProperties(properties) {
   for (const name of Object.keys(properties)) {
     const lower = name.toLowerCase();
-    if (lower.startsWith('on') || lower === 'style' || lower === 'srcdoc' || lower === 'srcset') {
+    // ping sends a request to its addresses when a link is followed.
+    if (lower.startsWith('on') || ['style', 'srcdoc', 'srcset', 'ping'].includes(lower)) {
       delete properties[name];
-    } else if (URL_PROPERTIES.has(name) && !isSafeUrl(properties[name])) {
+    } else if (URL_PROPERTIES.has(lower) && !isSafeUrl(properties[name])) {
       delete properties[name];
     }
   }

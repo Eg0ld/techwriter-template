@@ -54,6 +54,18 @@ const config: Config = {
     // generated/hand-written .md pages contain raw '{', '<', '$' without MDX
     // trying to interpret them as JSX.
     format: 'detect',
+    // The agent's pages must not run anything at build time. Front matter with
+    // a language after its opening dashes (---js) is run as JavaScript, so it
+    // is refused, and a .md page's mdx.format setting, which would turn the page
+    // into MDX, is dropped. The agent gate refuses both as well.
+    parseFrontMatter: async (params) => {
+      if (/^\uFEFF?---[^\S\r\n]*\S/.test(params.fileContent)) {
+        throw new Error(`${params.filePath}: front matter must be plain YAML after a --- line`);
+      }
+      const result = await params.defaultParseFrontMatter(params);
+      if (params.filePath.endsWith('.md')) delete result.frontMatter.mdx;
+      return result;
+    },
   },
 
   i18n: {

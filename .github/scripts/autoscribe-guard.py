@@ -30,6 +30,13 @@ SEVERITIES = {"low", "medium", "high"}
 CATEGORY_KEYS = {"label", "position", "collapsed", "collapsible", "className", "description", "link", "customProps"}
 LINK_TYPES = {"doc", "generated-index"}
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+# Docusaurus reads a page's format from mdx.format, and "mdx" makes a .md page
+# MDX, which runs as code at build time. YAML can spell a key in many ways, so
+# instead of parsing it, front matter is refused if it names either key in any
+# form or uses an escape, an explicit "? key", a merge key, a tag, an anchor or
+# an alias. docusaurus.config.ts drops mdx.format on .md pages as well.
+FRONT_MATTER_KEY = re.compile(r"""(^|[\s{,'"?])(format|mdx)['"]?\s*:""", re.IGNORECASE)
+FRONT_MATTER_ODD = re.compile(r"""\\|^\s*[?:]|<<|(^\s*-\s+|:\s+|[\[{,]\s*)[&*!]""")
 
 
 class Refused(Exception):
@@ -68,15 +75,20 @@ def page_allowed(rel):
 def check_markdown(rel, text):
     if "\x00" in text:
         raise Refused(f"{rel}: contains a NUL byte")
-    # Front matter can switch a .md page to MDX, which runs as code at build time.
-    # YAML also accepts quoted keys and flow style, so look for the key in any form.
     lines = text.lstrip("﻿").split("\n")
-    if lines and lines[0].rstrip() == "---":
-        for line in lines[1:]:
-            if line.rstrip() in ("---", "..."):
-                break
-            if re.search(r"""(^|[\s{,'"])format['"]?\s*:""", line):
-                raise Refused(f"{rel}: the front matter may not set a page format")
+    if not lines or not lines[0].startswith("---"):
+        return
+    # A language after the dashes (---js) makes the build run the front matter as code.
+    if lines[0].rstrip() != "---":
+        raise Refused(f"{rel}: front matter must start with a plain --- line")
+    # It ends where the build's parser ends it: the first line starting with ---.
+    for line in lines[1:]:
+        if line.startswith("---"):
+            break
+        if FRONT_MATTER_KEY.search(line):
+            raise Refused(f"{rel}: the front matter may not set a page format")
+        if FRONT_MATTER_ODD.search(line):
+            raise Refused(f"{rel}: the front matter must be plain key: value lines")
 
 
 def check_category(rel, text):

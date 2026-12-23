@@ -74,7 +74,7 @@
     },
     "spendCeilingUSD": {
       "type": "number",
-      "description": "Soft spend ceiling, in USD, for a single Action run. When the runner's estimated/observed spend for a run would exceed this, it stops early and records the breach instead of continuing. Because it is the user's own Anthropic key, this is a guardrail against runaway bills. Applies only to `agent.auth: \"api_key\"` (metered billing); a Claude subscription token is not per-token billed, so this is ignored under `\"subscription\"` and the agent's own subscription rate limits apply instead.",
+      "description": "Soft spend ceiling, in USD, for a single per-change run. A run cannot be stopped partway, so a run that spends more than this is recorded in the run log and raised as a workflow warning; maxTurns is what bounds a run. Because it is the user's own Anthropic key, this is a guardrail against runaway bills. Applies only to `agent.auth: \"api_key\"` (metered billing); a Claude subscription token is not per-token billed, so this is ignored under `\"subscription\"` and the agent's own subscription rate limits apply instead.",
       "default": 10,
       "exclusiveMinimum": 0
     },

@@ -9,8 +9,9 @@ pages, then an editorial consistency pass.
 The output is a **Docusaurus** site. You write **Markdown files under
 `docs/`** and their `_category_.json` files and front-matter. You do **not** publish to Confluence, a wiki, or any external
 system. You do **not** open issues or post comments. Your entire deliverable is
-files committed to a branch, surfaced as one pull request titled
-**"📚 Initial documentation"** that the repo owner reviews and merges.
+the files. The workflow checks them, commits them to the default branch as
+**"📚 Initial documentation"** and publishes the site, since a first version has
+nothing to compare against. Later changes go through a draft pull request.
 
 ## Non-negotiable principles
 

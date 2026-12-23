@@ -206,6 +206,7 @@ jobs:
       - name: Check out rolling updates branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           source .github/scripts/git-auth.sh
@@ -222,7 +223,7 @@ jobs:
             # a new ref. A ref that points at an existing commit introduces no
             # file changes, so it's allowed; subsequent docs-only pushes to the
             # now-existing branch are allowed too.
-            MAIN_SHA="$(git rev-parse origin/main 2>/dev/null || git rev-parse HEAD)"
+            MAIN_SHA="$(git rev-parse "origin/$DEFAULT_BRANCH" 2>/dev/null || git rev-parse HEAD)"
             gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
               -f ref="refs/heads/$UPDATES_BRANCH" -f sha="$MAIN_SHA" >/dev/null
             git fetch origin "$UPDATES_BRANCH"
@@ -287,7 +288,7 @@ jobs:
           NEW_PAGE | STRUCTURAL | STYLE. If NO_GAP, make NO file changes. Otherwise
           locate the relevant markdown under ./$DOCS_DIR and edit it (for NEW_PAGE,
           also create the page and update its _category_.json / sidebar entry).
-          Add a provenance note referencing $WATCHED_REPO PR #${IN_PR}.
+          Do not name the pull request in the page text. The commit records it.
 
           OUTPUT RULES FOR THIS RUN: write only .md pages and _category_.json files
           under ./$DOCS_DIR. Never write .mdx, and do not edit sidebars.ts: the
@@ -413,12 +414,6 @@ jobs:
 
           # The checked classification (NO_GAP if the agent wrote nothing usable).
           GAP=$(jq -r '.gap_type' "$CLASSIFICATION")
-          echo "gap=$GAP" >> "$GITHUB_OUTPUT"
-
-          # Lifecycle: no_gap (cheap path) vs drafted (edits landed on the draft).
-          if [ "$GAP" = "NO_GAP" ]; then STATUS=no_gap; GAPS=0; else STATUS=drafted; GAPS=1; fi
-          ID="$WATCHED#${IN_PR}"
-          TS="$(date -u +%FT%TZ)"
 
           # The pages changed (NUL-separated, so a name with a space stays whole)
           # and the checked one-line summary. Unstaged again afterwards: a NO_GAP
@@ -428,6 +423,22 @@ jobs:
             | jq -Rs 'split("\u0000") | map(select(length > 0))')
           git reset -q -- "$DOCS_DIR"
           SUMMARY=$(jq -r '.summary' "$CLASSIFICATION")
+
+          # The classification and the pages must agree. A gap with no page
+          # changed has nothing to review; edits under NO_GAP are not committed.
+          if [ "$GAP" != "NO_GAP" ] && [ "$(jq 'length' <<<"$PAGES_JSON")" -eq 0 ]; then
+            echo "::warning::Gap classified $GAP but the agent changed no pages. Recorded as NO_GAP."
+            GAP=NO_GAP
+          elif [ "$GAP" = "NO_GAP" ] && [ "$(jq 'length' <<<"$PAGES_JSON")" -gt 0 ]; then
+            echo "::warning::Classified NO_GAP but the agent changed pages. They are not committed."
+            PAGES_JSON='[]'
+          fi
+          echo "gap=$GAP" >> "$GITHUB_OUTPUT"
+
+          # Lifecycle: no_gap (cheap path) vs drafted (edits landed on the draft).
+          if [ "$GAP" = "NO_GAP" ]; then STATUS=no_gap; GAPS=0; else STATUS=drafted; GAPS=1; fi
+          ID="$WATCHED#${IN_PR}"
+          TS="$(date -u +%FT%TZ)"
 
           jq \
             --argjson pr "${IN_PR}" \
@@ -482,11 +493,12 @@ jobs:
           WATCHED: ${{ steps.cfg.outputs.watched }}
           DOCS_DIR: ${{ steps.cfg.outputs.docs_dir }}
           GAP: ${{ steps.state.outputs.gap }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           source .github/scripts/git-auth.sh
           git add "$DOCS_DIR" .autoscribe/state.json
-          if git diff --cached --quiet; then
+          if git diff --cached --quiet -- "$DOCS_DIR"; then
             echo "::warning::Gap classified $GAP but agent made no edits."
             exit 0
           fi
@@ -520,7 +532,7 @@ jobs:
               --draft \
               --title "✍️ Documentation updates" \
               --body-file /tmp/draft-body.md \
-              --base main \
+              --base "$DEFAULT_BRANCH" \
               --head "$UPDATES_BRANCH"
             echo "Opened rolling draft PR for $UPDATES_BRANCH."
           else
