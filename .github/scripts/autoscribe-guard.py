@@ -14,6 +14,7 @@ import argparse
 import filecmp
 import json
 import os
+import posixpath
 import re
 import shutil
 import stat
@@ -37,6 +38,21 @@ REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 # an alias. docusaurus.config.ts drops mdx.format on .md pages as well.
 FRONT_MATTER_KEY = re.compile(r"""(^|[\s{,'"?])(format|mdx)['"]?\s*:""", re.IGNORECASE)
 FRONT_MATTER_ODD = re.compile(r"""\\|^\s*[?:]|<<|(^\s*-\s+|:\s+|[\[{,]\s*)[&*!]""")
+# "Edit this page" must keep pointing at this repository.
+FRONT_MATTER_EDIT_URL = re.compile(r"""(^|[\s{,'"?])custom_edit_url['"]?\s*:""", re.IGNORECASE)
+# File and folder names the agent may use. "!" in a name would let a page's image
+# URL name another page as a bundler loader, so names stay plain.
+SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
+# Docusaurus turns a local image, and a link to a local file that is not a page,
+# into a require() call at build time, with the URL only partly escaped. Such a
+# URL must be a plain path, and src/plugins/remark-safe-asset-urls.mjs checks the
+# same at build time. Code blocks are left out of the search.
+CODE = re.compile(r"^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(^ {0,3}\1[ \t]*$|\Z)|`+[^`\n]*`+", re.MULTILINE | re.DOTALL)
+INLINE_URL = re.compile(r"(!?)\[[^\]\n]*\]\(\s*<?([^\s>)]*)")
+DEFINITION_URL = re.compile(r"^ {0,3}\[[^\]\n]+\]:[ \t]*<?([^\s>]*)", re.MULTILINE)
+SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
+PAGE_LINK = re.compile(r"\.(md|mdx|html)$", re.IGNORECASE)
+PLAIN_ASSET_URL = re.compile(r"[A-Za-z0-9._~/-]+(#[A-Za-z0-9._=-]*)?")
 
 
 class Refused(Exception):
@@ -67,9 +83,42 @@ def tree(root):
 
 def page_allowed(rel):
     parts = Path(rel).parts
-    if any(p.startswith(".") for p in parts):
+    if any(p.startswith(".") or not SAFE_NAME.fullmatch(p) for p in parts):
         return False
     return parts[-1].endswith(".md") or parts[-1] == "_category_.json"
+
+
+def asset_url_problem(rel, url, image):
+    """Why a local image or file link is unsafe, or None. rel is the page's path in docs/."""
+    if not url or url.startswith(("#", "//")) or SCHEME.match(url):
+        return None
+    path_only = url.split("#")[0].split("?")[0]
+    if not image and not url.startswith("@site/"):
+        name = path_only.rsplit("/", 1)[-1]
+        if "." not in name or PAGE_LINK.search(path_only):
+            return None  # a page or a route, which never becomes code
+    if not PLAIN_ASSET_URL.fullmatch(url):
+        return "may hold only letters, digits and . _ ~ / - (and a plain #fragment)"
+    if path_only.startswith("/"):
+        target = posixpath.normpath("static" + path_only)
+        root = "static"
+    else:
+        target = posixpath.normpath(posixpath.join("docs", posixpath.dirname(rel), path_only))
+        root = "docs"
+    if target != root and not target.startswith(root + "/"):
+        return "points outside the docs and static folders"
+    return None
+
+
+def check_urls(rel, text):
+    body = CODE.sub("", text)
+    found = [(m.group(2), m.group(1) == "!") for m in INLINE_URL.finditer(body)]
+    found += [(m.group(1), False) for m in DEFINITION_URL.finditer(body)]
+    for url, image in found:
+        problem = asset_url_problem(rel, url, image)
+        if problem:
+            kind = "image" if image else "link"
+            raise Refused(f"{rel}: the {kind} URL {url!r} {problem}")
 
 
 def check_markdown(rel, text):
@@ -82,13 +131,17 @@ def check_markdown(rel, text):
     if lines[0].rstrip() != "---":
         raise Refused(f"{rel}: front matter must start with a plain --- line")
     # It ends where the build's parser ends it: the first line starting with ---.
-    for line in lines[1:]:
-        if line.startswith("---"):
+    for block_line in lines[1:]:
+        if block_line.startswith("---"):
             break
-        if FRONT_MATTER_KEY.search(line):
-            raise Refused(f"{rel}: the front matter may not set a page format")
-        if FRONT_MATTER_ODD.search(line):
-            raise Refused(f"{rel}: the front matter must be plain key: value lines")
+        # YAML also breaks lines at a lone "\r", so check each piece.
+        for line in block_line.split("\r"):
+            if FRONT_MATTER_KEY.search(line):
+                raise Refused(f"{rel}: the front matter may not set a page format")
+            if FRONT_MATTER_EDIT_URL.search(line):
+                raise Refused(f"{rel}: the front matter may not set custom_edit_url")
+            if FRONT_MATTER_ODD.search(line):
+                raise Refused(f"{rel}: the front matter must be plain key: value lines")
 
 
 def check_category(rel, text):
@@ -107,11 +160,14 @@ def check_page(rel, path, size):
     if size > MAX_FILE_BYTES:
         raise Refused(f"{rel}: larger than {MAX_FILE_BYTES} bytes")
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        # Decode the bytes as they are: text mode would turn a lone "\r" into a
+        # newline, and the build, which reads the raw file, would see other text.
+        text = Path(path).read_bytes().decode("utf-8")
     except UnicodeDecodeError:
         raise Refused(f"{rel}: not UTF-8 text")
     if rel.endswith(".md"):
         check_markdown(rel, text)
+        check_urls(rel, text)
     else:
         check_category(rel, text)
 

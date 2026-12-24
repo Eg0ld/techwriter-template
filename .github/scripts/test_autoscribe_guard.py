@@ -89,6 +89,56 @@ class Collect(unittest.TestCase):
             (self.src / "page.md").write_text(f"{first}\n{{ title: 'x' }}\n---\n\nText\n")
             self.refused()
 
+    def test_refuses_a_bare_carriage_return_before_a_language(self):
+        (self.src / "page.md").write_text("---\rjs\n{ title: 'x' }\n---\n\nText\n")
+        self.refused()
+
+    def test_reads_a_lone_carriage_return_as_yaml_does(self):
+        for front in ("title: x\r? mdx\r: {format: mdx}", "title: x\r<<: *a", "title: x\rmdx: {format: mdx}"):
+            (self.src / "page.md").write_bytes(f"---\n{front}\n---\n\nText\n".encode())
+            self.refused()
+
+    def test_refuses_custom_edit_url(self):
+        for front in ("custom_edit_url: https://example.com/x", "'custom_edit_url': https://example.com/x"):
+            (self.src / "page.md").write_text(f"---\n{front}\n---\n\nText\n")
+            self.refused()
+
+    def test_refuses_names_outside_the_plain_set(self):
+        for name in ("x.md!.", "a b", "caf\u00e9"):
+            (self.src / name).mkdir()
+            (self.src / name / "y.md").write_text("# Y\n")
+            self.refused()
+            (self.src / name / "y.md").unlink()
+            (self.src / name).rmdir()
+
+    def test_refuses_unsafe_image_and_file_urls(self):
+        for body in (
+            "![a](./x.md!./y.md)",
+            "![a](./a.png?raw)",
+            "![a](./a.png#x\\)",
+            "![a](./a.png#'+require('fs')+')",
+            "![a](../../.autoscribe/state.json)",
+            "![a](/../../etc/hosts)",
+            "![a](@site/static/a.png)",
+            "![a](%2e%2e/%2e%2e/a.png)",
+            "[file](./files/a.pdf?x)",
+            "[file](@site/README.md)",
+            "[file](../../.github/scripts/git-auth.sh)",
+            "![a][r]\n\n[r]: ./x.md!./y.png",
+        ):
+            (self.src / "intro.md").write_text(f"# Intro\n\n{body}\n")
+            self.refused()
+
+    def test_allows_plain_images_links_and_code(self):
+        (self.src / "guide").mkdir()
+        (self.src / "guide" / "a.md").write_text(
+            "# A\n\n![arch](/img/arch.png) ![b](./b.png) ![c](../img/c.webp#top)\n"
+            "[next](./b.md#step-2) [route](/docs/intro) [site](https://example.com/a.png?x=1!y) [top](#top)\n"
+            "[pdf](./files/guide.pdf) [ref][r]\n\n[r]: ../intro.md\n\n"
+            "```md\n![example](./x.md!./y.md)\n```\n\nInline `![x](./a.png?raw)` too.\n"
+        )
+        guard.collect(str(self.src), str(self.dest))
+
     def test_front_matter_ends_where_the_build_ends_it(self):
         (self.src / "page.md").write_text("---\ntitle: A\n----\n\nmdx: is body text here\n")
         guard.collect(str(self.src), str(self.dest))
