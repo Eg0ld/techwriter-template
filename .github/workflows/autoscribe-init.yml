@@ -208,8 +208,10 @@ jobs:
 
           if [ "$RUNTIME" = "custom" ]; then
             # ── Bring-your-own-agent adapter ──────────────────────────────────
-            # Run the owner-supplied command. Same sandbox as claude-code: NO
-            # GitHub token in this step's env (nothing repo-write-capable to abuse).
+            # Run the owner-supplied command. No GitHub token is in this step's
+            # env, but unlike claude-code it is NOT confined: it runs as the
+            # runner's user, with sudo, and could change the guard and other files
+            # later steps run (see "Choosing an agent runtime" in the README).
             # The command receives the task via $AUTOSCRIBE_PROMPT (+ a file copy)
             # and the standard paths, and is responsible for its OWN model
             # credential (its own API key, a local Ollama endpoint, etc.).
@@ -334,21 +336,16 @@ jobs:
 
   # Build the just-committed docs and publish to GitHub Pages in the same run
   # (a GITHUB_TOKEN push won't trigger the on-push Deploy workflow).
-  deploy:
+  # Build the site with the new docs. This job runs packages and pages, so it
+  # can only read; the deploy job below publishes what it uploads.
+  build-site:
     needs: build-initial-docs
     if: ${{ inputs.dry_run == false }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: write      # deploy the built site to GitHub Pages
-      id-token: write   # OIDC token for actions/deploy-pages
+      pages: read       # configure-pages reads the site's settings
     timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    concurrency:
-      group: pages
-      cancel-in-progress: false
     steps:
       - name: Checkout (latest default branch, with the new docs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -383,6 +380,22 @@ jobs:
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ./build
+
+  deploy:
+    needs: build-site
+    if: ${{ inputs.dry_run == false }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write      # deploy the built site to GitHub Pages
+      id-token: write   # OIDC token for actions/deploy-pages
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

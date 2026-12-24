@@ -301,7 +301,9 @@ jobs:
 
           if [ "$RUNTIME" = "custom" ]; then
             # ── Bring-your-own-agent adapter ──────────────────────────────────
-            # No GitHub token in env (same sandbox as claude-code). The command
+            # No GitHub token in env, but unlike claude-code it is NOT confined:
+            # it runs as the runner's user, with sudo, and could change the guard
+            # and other files later steps run (see the README). The command
             # gets the task + the diff path + PR metadata, and must write its
             # classification to $AUTOSCRIBE_CLASSIFICATION_FILE (else state defaults
             # to NO_GAP). It brings its own model credential, so the secrets
