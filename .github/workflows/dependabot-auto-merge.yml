@@ -76,6 +76,20 @@ jobs:
               ;;
           esac
 
+          # Only the site's own packages merge by themselves. Updates to the
+          # agent's CLI (.github/autoscribe-tools) and to the workflows' actions
+          # run where the API key and write tokens are, so a person reviews them.
+          if [ "$eligible" = true ]; then
+            # If the list can't be read, a placeholder counts as another file.
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename') \
+              || files='(unreadable)'
+            others=$(grep -cvxE 'package\.json|package-lock\.json' <<<"$files" || true)
+            if [ "$others" != 0 ]; then
+              echo "::notice::PR #$PR_NUMBER changes files outside the root package.json and package-lock.json; leaving it for manual review."
+              eligible=false
+            fi
+          fi
+
           if [ "$eligible" = true ]; then
             # --match-head-commit: only arm auto-merge for the commit this run
             # was triggered for. If Dependabot pushed again meanwhile, this
@@ -133,6 +147,14 @@ jobs:
                 | awk '{ n += $1 } END { print n + 0 }')
               if [ "$unverified" != 0 ]; then
                 echo "::notice::PR #$PR_NUMBER has a commit that is not a verified Dependabot commit; skipping."
+                continue
+              fi
+              # Same rule as above: only the root package files merge by themselves.
+              files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename') \
+                || files='(unreadable)'
+              others=$(grep -cvxE 'package\.json|package-lock\.json' <<<"$files" || true)
+              if [ "$others" != 0 ]; then
+                echo "::notice::PR #$PR_NUMBER changes files outside the root package.json and package-lock.json; skipping."
                 continue
               fi
               commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA")
