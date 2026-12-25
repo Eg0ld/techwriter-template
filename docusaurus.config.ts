@@ -2,6 +2,8 @@ import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import rehypeSafeHtml from './src/plugins/rehype-safe-html.mjs';
+import remarkSafeAssetUrls from './src/plugins/remark-safe-asset-urls.mjs';
+import {DROPPED_MD_KEYS, hasLanguageFrontMatter} from './src/plugins/plain-front-matter.mjs';
 
 // This file runs in Node.js — don't use client-side code here (browser APIs, JSX…).
 //
@@ -54,6 +56,23 @@ const config: Config = {
     // generated/hand-written .md pages contain raw '{', '<', '$' without MDX
     // trying to interpret them as JSX.
     format: 'detect',
+    // The agent's pages must not run anything at build time. Front matter with
+    // a language after its opening dashes (---js) is run as JavaScript, so the
+    // opening line must be exactly --- (spaces allowed); anything else after the
+    // dashes, a lone carriage return included, is refused. On a .md page,
+    // mdx.format, which would turn the page into MDX, is dropped, and so is
+    // custom_edit_url, which could point "Edit this page" anywhere. The agent
+    // gate refuses all of these as well.
+    parseFrontMatter: async (params) => {
+      if (hasLanguageFrontMatter(params.fileContent)) {
+        throw new Error(`${params.filePath}: front matter must be plain YAML after a --- line`);
+      }
+      const result = await params.defaultParseFrontMatter(params);
+      if (params.filePath.endsWith('.md')) {
+        for (const key of DROPPED_MD_KEYS) delete result.frontMatter[key];
+      }
+      return result;
+    },
   },
 
   i18n: {
@@ -69,8 +88,10 @@ const config: Config = {
           // Single docs instance served at the site root ('/').
           routeBasePath: '/',
           sidebarPath: './sidebars.ts',
-          // Generated pages may not run script on your site.
+          // Generated pages may not run script on your site, and their image and
+          // file links may not become code at build time.
           rehypePlugins: [rehypeSafeHtml],
+          beforeDefaultRemarkPlugins: [remarkSafeAssetUrls],
           // Point this at this repo so each page gets an "Edit this page" link.
           editUrl: `https://github.com/${organizationName}/${projectName}/tree/main/`,
         },

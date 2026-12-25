@@ -27,6 +27,8 @@ jobs:
           node-version: 26
       - name: Test the agent output gate
         run: python3 -I .github/scripts/test_autoscribe_guard.py
+      - name: Test the HTML cleaner
+        run: node --test "src/plugins/*.test.mjs"
       - name: Install dependencies
         run: npx -y npm@11.21.2 install --no-audit --no-fund
       - name: Type check

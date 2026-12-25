@@ -14,11 +14,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Pages deploys need write to Pages + an OIDC token for deploy-pages.
+# Only the deploy job, which runs nothing from the repository, gets the right
+# to publish (Pages write and an OIDC token). The build job installs packages
+# and builds pages, so it can read and nothing more.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Allow one concurrent deployment; let an in-flight run finish (don't cancel a
 # live deploy mid-publish).
@@ -34,6 +34,9 @@ jobs:
     # fail. Scaffolded copies have is_template=false and run normally.
     if: ${{ !github.event.repository.is_template }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read      # configure-pages reads the site's settings
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -84,6 +87,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write      # publish the artifact the build job uploaded
+      id-token: write   # OIDC token for actions/deploy-pages
     timeout-minutes: 10
     environment:
       name: github-pages

@@ -183,20 +183,22 @@ Make the **smallest correct change** that closes the gap. Edit the files directl
 
 ## Result you must record
 
-For every run, the run-log entry captures the structured result:
+Write the classification file the task names, with exactly these keys. The
+workflow checks it and writes the run-log entry from it.
 
 ```json
 {
-  "type": "sync",
-  "pr": 214,
-  "title": "Add --filter to s1kd-validate",
-  "result": "MISSING_CONTENT",      // one of MISSING_CONTENT | OUTDATED_CONTENT | NEW_PAGE | STRUCTURAL | STYLE | NO_GAP
-  "severity": "medium",              // high | medium | low
-  "target_files": ["docs/reference/s1kd-validate.md"],  // [] when NO_GAP
-  "reason": "New public --filter flag on s1kd-validate; reference page lacked it. Defined in src/validate.c → opt_filter.",
-  "ts": "2026-05-31T00:00:00Z"
+  "gap_type": "MISSING_CONTENT",
+  "severity": "medium",
+  "pages": ["docs/reference/s1kd-validate.md"],
+  "summary": "New public --filter flag on s1kd-validate; the reference page lacked it."
 }
 ```
 
-When `result` is `NO_GAP`, `target_files` is `[]` and `severity` is `low`. Do not
-open a PR or edit any doc on `NO_GAP`. Your run ends after state is committed.
+`gap_type` is one of NO_GAP, MISSING_CONTENT, OUTDATED_CONTENT, NEW_PAGE,
+STRUCTURAL or STYLE. `severity` is high, medium or low. `pages` is empty for
+NO_GAP. Anything else in the file is ignored, and a file the workflow cannot
+read counts as NO_GAP, so the run's edits are dropped.
+
+On `NO_GAP`, `pages` is `[]` and `severity` is `low`, and you edit no page. The
+workflow records the run and stops.
